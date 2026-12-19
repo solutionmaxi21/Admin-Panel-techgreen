@@ -1,0 +1,415 @@
+/* ============================================================
+   MaxiStore admin — phone layout, call-back reminders, alerts
+   ============================================================ */
+
+/* ---- "Enable notifications" button (header) ---- */
+.notif-enable-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.notif-enable-btn.is-denied {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+/* ---- "Client did not answer" box (order page) ---- */
+.no-answer-box {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px dashed #fdba74;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.no-answer-title {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 10px;
+  color: #7c2d12;
+}
+
+.no-answer-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.no-answer-buttons button {
+  min-height: 44px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  border: 1px solid #f59e0b;
+  background: #fff7ed;
+  color: #9a3412;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.no-answer-buttons button:active {
+  background: #fed7aa;
+}
+
+.no-answer-status {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #9a3412;
+}
+
+.no-answer-clear {
+  background: none;
+  border: none;
+  color: #6b7280;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 4px;
+}
+
+/* ---- Orders list: call link + reminder badge ---- */
+.customer-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary, #043b90);
+  background: rgba(4, 59, 144, 0.08);
+  text-decoration: none;
+}
+
+.callback-badge {
+  display: inline-block;
+  margin-top: 4px;
+  margin-inline-start: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #fff7ed;
+  color: #9a3412;
+  border: 1px solid #fdba74;
+}
+
+.callback-badge.is-due {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fca5a5;
+  animation: ms-callback-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes ms-callback-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* ============================================================
+   Phone / small tablet
+   ============================================================ */
+@media (max-width: 768px) {
+  /* Arabic: the menu slides in from the right */
+  html[dir="rtl"] .app-sidebar {
+    left: auto;
+    right: 0;
+    transform: translateX(100%);
+  }
+
+  html[dir="rtl"] .app-sidebar.is-mobile-open {
+    transform: translateX(0);
+  }
+
+  .app-sidebar {
+    z-index: 50;
+  }
+
+  .app-header {
+    padding: 0 0.75rem;
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .header-left {
+    gap: 0.5rem;
+  }
+
+  .page-content {
+    padding: 12px !important;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+  }
+
+  /* Each page wrapper adds its own big desktop padding: drop it on phone */
+  .page-content > * {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  /* Page titles + action buttons */
+  .page-header {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 12px;
+    padding: 16px !important;
+    margin-bottom: 12px !important;
+  }
+
+  .page-subtitle {
+    display: none;
+  }
+
+  .filters-section {
+    padding: 12px !important;
+    margin-bottom: 12px !important;
+  }
+
+  .filters-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 8px !important;
+  }
+
+  .filters-section .input-group {
+    margin-bottom: 10px !important;
+  }
+
+  .filters-grid > *,
+  .filter-group {
+    min-width: 0;
+  }
+
+  .filters-grid input,
+  .filter-group input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .filter-label {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .page-content {
+    overflow-x: hidden;
+  }
+
+  .notif-enable-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+
+  .page-header h1 {
+    font-size: 1.35rem;
+  }
+
+  .page-header .header-actions {
+    flex-wrap: wrap;
+  }
+
+  .page-header .header-actions > * {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  /* Status tabs scroll sideways instead of wrapping into a wall */
+  .status-tabs {
+    display: flex;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 8px;
+    padding-bottom: 4px;
+  }
+
+  .status-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .status-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  /* Big enough to tap */
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .btn-success {
+    min-height: 44px;
+  }
+
+  /* iOS zooms into inputs under 16px */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .input-group {
+    max-width: 100% !important;
+  }
+
+  /* Order detail */
+  .order-detail-page {
+    padding: 0 !important;
+  }
+
+  .order-content {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px;
+  }
+
+  .main-column,
+  .side-column,
+  .order-content .card {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* Wide tables inside a card (order items...) scroll inside the card */
+  .order-content .card table {
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  /* "Order status" bar: label, badge and button wrap instead of overflowing */
+  .status-control-card {
+    flex-wrap: wrap !important;
+    gap: 8px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .status-control-card .status-info {
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .status-control-card .control-label {
+    white-space: normal;
+  }
+
+  .order-detail-page .page-header h1,
+  .order-detail-page h1 {
+    font-size: 1.3rem;
+    word-break: break-word;
+  }
+
+  .info-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .card {
+    border-radius: 12px;
+  }
+
+  /* Modals use the whole screen width */
+  .modal-content,
+  .modal,
+  .modal-dialog {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+  }
+
+  .data-table-container .pagination-container {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+/* ============================================================
+   Phone: tables become cards (one card per row)
+   ============================================================ */
+@media (max-width: 640px) {
+  .data-table-container .table-wrapper {
+    overflow: visible;
+    border: none;
+  }
+
+  .data-table thead {
+    display: none;
+  }
+
+  .data-table,
+  .data-table tbody,
+  .data-table tr,
+  .data-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .data-table tr {
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    border: 1px solid hsl(var(--border));
+    border-radius: 12px;
+    background: hsl(var(--card));
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+
+  .data-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0 !important;
+    border: none !important;
+    text-align: end;
+    min-height: 0;
+    word-break: break-word;
+  }
+
+  .data-table td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    max-width: 40%;
+    text-align: start;
+    font-size: 12px;
+    font-weight: 500;
+    color: hsl(var(--muted-foreground));
+  }
+
+  .data-table td[data-label=""]::before {
+    content: none;
+  }
+
+  .data-table td.dt-col-action_icon {
+    display: none;
+  }
+
+  .data-table td .customer-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .no-answer-buttons {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

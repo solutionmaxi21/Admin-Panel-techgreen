@@ -229,7 +229,7 @@ function DataTable({
 
                   {/* DATA CELLS */}
                   {columns.map((column, colIndex) => (
-                    <td key={column.key || colIndex}>
+                    <td key={column.key || colIndex} data-label={typeof column.label === 'string' ? column.label : ''} className={`dt-col-${column.key || colIndex}`}>
                       {column.render
                         ? column.render(row[column.key], row) // Custom Render
                         : (row[column.key] != null ? row[column.key] : '-') // Default Render

@@ -9,9 +9,12 @@ import {
   PackagePlus, AlertCircle, Barcode, Check, ShieldCheck
 } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
-import { Toaster } from 'react-hot-toast';
+import toast, { Toaster } from 'react-hot-toast';
 import logo from '../assets/logo.png';
 import './AdminLayout.css';
+import '../styles/mobile.css';
+import useOrderAlerts from '../hooks/useOrderAlerts';
+import { notificationsSupported, askNotificationPermission } from '../utils/orderAlerts';
 import { canAccessMenuItem } from '../utils/accessControl';
 
 import { Mail } from 'lucide-react';
@@ -23,6 +26,9 @@ const AdminLayout = ({ children, theme, currentUser, onLogout }) => {
   const [expandedMenus, setExpandedMenus] = useState({ products: true });
   const location = useLocation();
   const dropdownRef = useRef(null);
+  const [notifPerm, setNotifPerm] = useState(notificationsSupported() ? Notification.permission : 'unsupported');
+  useOrderAlerts(!!currentUser);
+  useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -58,6 +64,7 @@ const AdminLayout = ({ children, theme, currentUser, onLogout }) => {
       children: [
         { path: '/products', icon: Package, label: t('menu.allProducts'), permission: 'products.read' },
         { path: '/products/quick-receive', icon: PackagePlus, label: t('menu.quickReceive'), permission: 'products.bulk_receive' },
+        { path: '/products/import-catalogue', icon: PackagePlus, label: 'Importer le catalogue', permission: 'products.create' },
         { path: '/products/incomplete', icon: AlertCircle, label: t('menu.incompleteProducts'), permission: 'products.read' },
         { path: '/barcode-scanner', icon: Barcode, label: t('menu.barcodeScanner'), permission: 'products.barcode.manage' }
       ]
@@ -209,6 +216,19 @@ const AdminLayout = ({ children, theme, currentUser, onLogout }) => {
               <button className="icon-btn mobile-menu-btn" onClick={() => setMobileOpen(true)}>
                 <Menu size={24} />
               </button>
+              {notifPerm === 'default' && (
+                <button className="notif-enable-btn" onClick={async () => setNotifPerm(await askNotificationPermission())}>
+                  🔔 <span className="notif-enable-text">Activer les notifications</span>
+                </button>
+              )}
+              {notifPerm === 'denied' && (
+                <button
+                  className="notif-enable-btn is-denied"
+                  onClick={() => toast('Notifications bloquées : ouvrez les réglages du navigateur (🔒 à côté de l\'adresse) → Notifications → Autoriser, puis rechargez la page.', { duration: 8000 })}
+                >
+                  🔕 <span className="notif-enable-text">Notifications bloquées</span>
+                </button>
+              )}
               <div className="header-search">
                 <div className="search-input-wrapper">
                   <Search size={16} className="search-icon" />

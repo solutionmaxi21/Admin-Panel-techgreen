@@ -41,6 +41,7 @@ import Can from '../components/Can';
 import ResourceError from '../components/ResourceError';
 import { useAuthorization } from '../contexts/AuthorizationContext';
 import './OrderDetailPage.css';
+import { addNoAnswerReminder, getReminders, removeReminder } from '../utils/orderAlerts';
 
 function OrderDetailPage() {
   const { t } = useTranslation();
@@ -57,6 +58,23 @@ function OrderDetailPage() {
   const [error, setError] = useState(null);
   const [confirmationNotes, setConfirmationNotes] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [reminder, setReminder] = useState(null);
+  useEffect(() => {
+    const all = getReminders();
+    setReminder(all[String(id).replace(/\D/g, '')] || all[String(id)] || null);
+    const onChange = () => {
+      const fresh = getReminders();
+      setReminder(fresh[String(id).replace(/\D/g, '')] || fresh[String(id)] || null);
+    };
+    window.addEventListener('ms-reminders-changed', onChange);
+    return () => window.removeEventListener('ms-reminders-changed', onChange);
+  }, [id]);
+  const handleNoAnswer = (minutes) => {
+    const r = addNoAnswerReminder({ ...order, id: extractNumericId(id) }, minutes);
+    setReminder(r);
+    const when = new Date(r.remindAt).toLocaleString('fr-DZ', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    toast.success(`Pas de réponse noté (essai ${r.attempts}). Rappel : ${when}`);
+  };
   const [creatingShipment, setCreatingShipment] = useState(false);
   const [deliveryType, setDeliveryType] = useState('home');
   const [prepaidAmount, setPrepaidAmount] = useState(0);
@@ -143,6 +161,7 @@ function OrderDetailPage() {
       const numericId = extractNumericId(id);
       await orderApi.confirmPhone(numericId, status, confirmationNotes);
       setConfirmationNotes('');
+      removeReminder(numericId); setReminder(null);
       await loadOrderDetails(numericId);
       toast.success(t(`orders.detail.phoneConfirm.${status}Success`));
     } catch (error) {
@@ -300,6 +319,21 @@ function OrderDetailPage() {
                     <XCircle size={18} />
                     {t('orders.detail.phoneConfirm.reject')}
                   </button>
+                </div>
+                <div className="no-answer-box">
+                  <div className="no-answer-title">📵 Le client ne répond pas — me le rappeler dans :</div>
+                  <div className="no-answer-buttons">
+                    <button type="button" onClick={() => handleNoAnswer(30)}>30 min</button>
+                    <button type="button" onClick={() => handleNoAnswer(60)}>1 h</button>
+                    <button type="button" onClick={() => handleNoAnswer(180)}>3 h</button>
+                    <button type="button" onClick={() => handleNoAnswer('tomorrow')}>Demain 9h</button>
+                  </div>
+                  {reminder && (
+                    <div className="no-answer-status">
+                      <span>Pas de réponse ×{reminder.attempts} — rappel {new Date(reminder.remindAt).toLocaleString('fr-DZ', { weekday: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                      <button type="button" className="no-answer-clear" onClick={() => { removeReminder(reminder.id); setReminder(null); }}>Annuler</button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

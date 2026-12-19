@@ -974,7 +974,8 @@ export const productApi = {
 // ORDER API
 // ============================================
 export const orderApi = {
-  getAll: async (filters = {}) => {
+  // options.background: silent polling (no error toasts), used by the phone alerts
+  getAll: async (filters = {}, { background = false } = {}) => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => {
       if (value !== undefined && value !== null && value !== '') {
@@ -984,6 +985,7 @@ export const orderApi = {
     const query = params.toString();
     const response = await apiRequest(`/admin/orders${query ? `?${query}` : ''}`, {
       decode: decodeCollectionEnvelope('orders'),
+      background,
     });
     return response.data || response;
   },

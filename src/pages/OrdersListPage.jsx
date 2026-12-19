@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { Search, Download, Filter, Calendar, FileText, ChevronRight, Plus } from 'lucide-react';
+import { Search, Download, Filter, Calendar, FileText, ChevronRight, Plus, Phone } from 'lucide-react';
+import { getReminders } from '../utils/orderAlerts';
 import { orderApi } from '../services/apiService';
 import { formatCurrency } from '../utils/formatters';
 import DataTable from '../components/DataTable';
@@ -19,6 +20,14 @@ function OrdersListPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [activeTab, setActiveTab] = useState('all');
+  const [reminders, setReminders] = useState(() => getReminders());
+  useEffect(() => {
+    const onChange = () => setReminders(getReminders());
+    window.addEventListener('ms-reminders-changed', onChange);
+    window.addEventListener('storage', onChange);
+    const timer = setInterval(onChange, 30000);
+    return () => { window.removeEventListener('ms-reminders-changed', onChange); window.removeEventListener('storage', onChange); clearInterval(timer); };
+  }, []);
   const [filters, setFilters] = useState({
     search: '',
     dateFrom: '',
@@ -28,6 +37,7 @@ function OrdersListPage() {
   const statusTabsList = useMemo(() => [
     { id: 'all', label: t('orders.list.tabs.all') },
     { id: 'needs_confirmation', label: t('orders.list.tabs.needsConfirmation') || '⚠️ Needs Confirmation', special: true },
+    { id: 'callback', label: '📞 À rappeler', special: true },
     { id: 'pending', label: t('status.pending') },
     { id: 'processing', label: t('status.processing') },
     { id: 'shipped', label: t('status.shipped') },
@@ -35,9 +45,11 @@ function OrdersListPage() {
     { id: 'cancelled', label: t('status.cancelled') }
   ], [t]);
 
+  // In the "A rappeler" tab, reload when reminders change
+  const callbackReminders = activeTab === 'callback' ? reminders : null;
   useEffect(() => {
     loadOrders();
-  }, [filters, activeTab]);
+  }, [filters, activeTab, callbackReminders]);
 
   useEffect(() => {
     // Load all orders on mount for tab counts
@@ -64,6 +76,13 @@ function OrdersListPage() {
       if (activeTab === 'needs_confirmation') {
         const response = await orderApi.needsConfirmation();
         ordersData = Array.isArray(response) ? response : (response.data || []);
+      } else if (activeTab === 'callback') {
+        const response = await orderApi.getAll({ ...filters });
+        const list = Array.isArray(response) ? response : (response.data || []);
+        const r = getReminders();
+        ordersData = list
+          .filter((o) => r[String(o.id)])
+          .sort((a, b) => r[String(a.id)].remindAt - r[String(b.id)].remindAt);
       } else {
         const filterParams = {
           ...filters,
@@ -145,6 +164,8 @@ function OrdersListPage() {
     return statusTabsList.map(tab => {
       if (tab.id === 'all') {
         return { ...tab, count: allOrders.length };
+      } else if (tab.id === 'callback') {
+        return { ...tab, count: Object.keys(reminders).length };
       } else if (tab.id === 'needs_confirmation') {
         return {
           ...tab,
@@ -179,6 +200,16 @@ function OrdersListPage() {
         <div className="customer-cell">
           <div className="customer-name">{value || row.customer?.name || t('common.guest')}</div>
           <div className="customer-email">{row.customerEmail || row.customer?.email || ''}</div>
+          {(row.customerPhone || row.customer?.phone) && (
+            <a className="customer-call" href={`tel:${row.customerPhone || row.customer?.phone}`} onClick={(e) => e.stopPropagation()}>
+              <Phone size={14} /> {row.customerPhone || row.customer?.phone}
+            </a>
+          )}
+          {reminders[String(row.id)] && (
+            <span className={`callback-badge ${reminders[String(row.id)].remindAt <= Date.now() ? 'is-due' : ''}`}>
+              📞 {reminders[String(row.id)].remindAt <= Date.now() ? 'À rappeler maintenant' : 'Rappel ' + new Date(reminders[String(row.id)].remindAt).toLocaleString('fr-DZ', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · ×{reminders[String(row.id)].attempts}
+            </span>
+          )}
         </div>
       )
     },
@@ -238,7 +269,7 @@ function OrdersListPage() {
             key={tab.id}
             className={`status-tab ${activeTab === tab.id ? 'active' : ''} ${tab.special ? 'special-tab' : ''}`}
             onClick={() => setActiveTab(tab.id)}
-            style={tab.special ? { backgroundColor: 'var(--warning-bg, #fffbeb)', borderColor: 'var(--warning-color)' } : {}}
+            style={tab.special && activeTab !== tab.id ? { backgroundColor: 'var(--warning-bg, #fffbeb)', borderColor: 'var(--warning-color)' } : {}}
           >
             <span className="tab-label">{tab.label}</span>
             <span className="tab-count">{tab.count}</span>

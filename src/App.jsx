@@ -10,6 +10,7 @@ import ProductsListPage from './pages/ProductsListPage';
 import ProductFormPage from './pages/ProductFormPage';
 import ProductDetailsPage from './pages/ProductDetailsPage';
 import QuickReceiveProductsPage from './pages/QuickReceiveProductsPage';
+import ImportCataloguePage from './pages/ImportCataloguePage';
 import IncompleteProductsPage from './pages/IncompleteProductsPage';
 import OrdersListPage from './pages/OrdersListPage';
 import OrderFormPage from './pages/OrderFormPage'; // Import new page
@@ -298,6 +299,7 @@ function App() {
               : <Navigate to={landingPath} replace />} />
             <Route path="/products" element={<PermissionRoute user={currentUser} permission="products.read"><ProductsListPage /></PermissionRoute>} />
             <Route path="/products/add" element={<PermissionRoute user={currentUser} permission="products.create"><ProductFormPage /></PermissionRoute>} />
+            <Route path="/products/import-catalogue" element={<PermissionRoute user={currentUser} permission="products.create"><ImportCataloguePage /></PermissionRoute>} />
             <Route path="/products/quick-receive" element={<PermissionRoute user={currentUser} permission="products.bulk_receive"><QuickReceiveProductsPage /></PermissionRoute>} />
             <Route path="/products/incomplete" element={<PermissionRoute user={currentUser} permission="products.read"><IncompleteProductsPage /></PermissionRoute>} />
             <Route path="/products/:id/edit" element={<PermissionRoute user={currentUser} permission="products.update"><ProductFormPage /></PermissionRoute>} />
