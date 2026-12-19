@@ -208,24 +208,19 @@ export default function ImportCataloguePage() {
       setProgress(`Mise à jour ${n + 1} / ${majPlan.length} : ${e.name}`);
       const done = [];
       try {
-        // 1) prix seul (indépendant du stock)
-        if (e.price != null) {
-          try { await withRetry('prix', () => productApi.update(id, { currentPrice: e.price, price: e.price })); }
-          catch (err) { throw new Error(`prix : ${err.message}`); }
-          done.push(fmt(e.price));
-        }
-        // 2) stock : quantité toujours explicite (G-Com, ou stock actuel lu dans la liste admin pour un simple déplacement).
-        //    PUT { warehouseId: 3, stock } met à jour la ligne de stock du produit et la passe au dépôt n° 3.
-        let target = null;
-        if (e.stock != null) target = e.stock;
-        else if (e.move) target = (e.p.warehouse_stock || e.p.warehouseStock || []).reduce((n, w) => n + Number(w.quantity || 0), 0);
-        if (target != null) {
-          if (!(target > 0)) throw new Error('quantité inconnue : stock non touché');
-          try { await withRetry('stock', () => productApi.update(id, { warehouseId: MAIN_WH, stock: target })); }
-          catch (err) { throw new Error(`stock : ${err.message}`); }
-          done.push(`stock ${target} (dépôt n° ${MAIN_WH})`);
-          e.stock = target;
-        }
+        // Le serveur remet stock = 0 (et « à la une » = non) quand ces champs manquent dans un PUT :
+        // on envoie donc TOUJOURS la quantité, le dépôt et « à la une » avec le prix, en une seule requête.
+        let target = e.stock != null ? e.stock
+          : (e.p.warehouse_stock || e.p.warehouseStock || []).reduce((n, w) => n + Number(w.quantity || 0), 0);
+        if (!(target > 0)) throw new Error('quantité inconnue : produit non touché');
+        const featured = Boolean(e.p.is_featured ?? e.p.isFeatured ?? e.p.featured ?? false);
+        const body = { stock: target, warehouseId: MAIN_WH, featured };
+        if (e.price != null) { body.currentPrice = e.price; body.price = e.price; }
+        try { await withRetry('produit', () => productApi.update(id, body)); }
+        catch (err) { throw new Error(err.message); }
+        if (e.price != null) done.push(fmt(e.price));
+        done.push(`stock ${target} (dépôt n° ${MAIN_WH})`);
+        e.stock = target;
         await sleep(400);
         const back = await withRetry('vérif', () => readBack(id));
         const bad = [];
