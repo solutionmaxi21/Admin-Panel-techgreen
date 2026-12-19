@@ -83,6 +83,7 @@ export default function ImportCataloguePage() {
   const [warehouseId, setWarehouseId] = useState(null);
   const [progress, setProgress] = useState('');
   const [photoSkus, setPhotoSkus] = useState([]);
+  const [maj, setMaj] = useState(null); // mise-a-jour.json : nouveaux prix / stocks (G-Com)
   const stopRef = useRef(false);
 
   const addLog = (line) => setLog((l) => [line, ...l].slice(0, 600));
@@ -97,6 +98,7 @@ export default function ImportCataloguePage() {
     setCatalogue(data.items);
     // photos-a-changer.json (facultatif) : SKU dont la photo a été refaite
     setPhotoSkus(map['photos-a-changer.json'] ? (JSON.parse(await map['photos-a-changer.json'].text()).skus || []) : []);
+    setMaj(map['mise-a-jour.json'] ? JSON.parse(await map['mise-a-jour.json'].text()) : null);
     await refreshExisting();
   };
 
@@ -110,7 +112,8 @@ export default function ImportCataloguePage() {
       setWarehouses(list);
       setWarehouseId((cur) => {
         if (cur && list.some((w) => (w.id ?? w.warehouse_id) === cur)) return cur;
-        const main = list.find((w) => w.is_default || w.isDefault || w.is_primary) || list.find((w) => w.is_active !== false) || list[0];
+        // dépôt du site = n° 3 « Entrepôt Dely brahim Alger » (décision du propriétaire)
+        const main = list.find((w) => Number(w.id ?? w.warehouse_id) === 3) || list.find((w) => w.is_default || w.isDefault || w.is_primary) || list.find((w) => w.is_active !== false) || list[0];
         return main ? (main.id ?? main.warehouse_id) : null;
       });
       setProgress('');
@@ -161,6 +164,68 @@ export default function ImportCataloguePage() {
       await sleep(PAUSE_BETWEEN);
     }
     setProgress(`Photos : ${ok} remplacées, ${ko} erreurs.`);
+    await refreshExisting();
+    setBusy(false);
+  };
+
+  // --- 5. Mise à jour prix + stock (mise-a-jour.json) et stock du dépôt n° 4 → dépôt du site (n° 3) ---
+  const MAIN_WH = 3;          // « Entrepôt Dely brahim Alger » (décision du propriétaire)
+  const WRONG_WH = 4;         // « Dépôt el harrouch » : ne doit pas porter le stock du site
+  const whOf = (p) => (p.warehouse_stock || p.warehouseStock || []).map((w) => Number(w.warehouse_id));
+  const majPlan = (() => {
+    if (!existing) return [];
+    const bySku = new Map(existing.map((p) => [p.sku, p]));
+    const plan = new Map();
+    for (const it of (maj?.items || [])) {
+      const p = bySku.get(it.sku);
+      if (p) plan.set(it.sku, { p, name: it.name, price: it.price, stock: it.stock });
+    }
+    for (const p of existing) {
+      const wh = whOf(p);
+      if (wh.includes(WRONG_WH) && !wh.includes(MAIN_WH) && ourSkus.has(p.sku)) {
+        const e = plan.get(p.sku) || { p, name: p.name || p.product_name };
+        e.move = true; plan.set(p.sku, e);
+      }
+    }
+    return [...plan.values()];
+  })();
+
+  const readBack = async (id) => {
+    const r = await productApi.getById(id);
+    const p = r?.product || r?.data?.product || r?.data || r;
+    return { price: Number(p.currentPrice ?? p.current_price ?? p.price), stock: Number(p.stock ?? p.total_stock ?? p.totalStock) };
+  };
+
+  const applyMaj = async () => {
+    const nP = majPlan.filter((e) => e.price != null).length, nS = majPlan.filter((e) => e.stock != null).length, nM = majPlan.filter((e) => e.move).length;
+    if (!window.confirm(`Mettre à jour ${majPlan.length} produits sur le site ?\n- ${nP} nouveaux prix\n- ${nS} stocks corrigés\n- ${nM} stocks déplacés vers le dépôt n° ${MAIN_WH}`)) return;
+    setBusy(true); stopRef.current = false;
+    let ok = 0, ko = 0;
+    for (let n = 0; n < majPlan.length; n++) {
+      if (stopRef.current) { addLog('⏸ Arrêté.'); break; }
+      const e = majPlan[n];
+      const id = e.p.id ?? e.p.product_id;
+      setProgress(`Mise à jour ${n + 1} / ${majPlan.length} : ${e.name}`);
+      const body = {};
+      if (e.price != null) { body.currentPrice = e.price; body.price = e.price; }
+      if (e.stock != null) body.stock = e.stock;
+      if (e.stock != null || e.move) body.warehouseId = MAIN_WH;
+      try {
+        await withRetry('produit', () => productApi.update(id, body));
+        await sleep(500);
+        const back = await withRetry('vérif', () => readBack(id));
+        const bad = [];
+        if (e.price != null && back.price !== e.price) bad.push(`prix lu ${back.price}`);
+        if (e.stock != null && back.stock !== e.stock) bad.push(`stock lu ${back.stock}`);
+        if (bad.length) throw new Error(`enregistré mais ${bad.join(', ')}`);
+        ok++;
+        addLog(`✔ ${e.name}${e.price != null ? ` — ${fmt(e.price)}` : ''}${e.stock != null ? ` — stock ${e.stock}` : ''}${e.move ? ` — dépôt n° ${MAIN_WH}` : ''}`);
+      } catch (err) {
+        ko++; addLog(`✖ ${e.name} — ${err.message}`);
+      }
+      await sleep(PAUSE_BETWEEN);
+    }
+    setProgress(`Mise à jour : ${ok} produits OK, ${ko} erreurs.`);
     await refreshExisting();
     setBusy(false);
   };
@@ -298,6 +363,20 @@ export default function ImportCataloguePage() {
               <p style={{ marginTop: 0 }}><b>{toRephoto.length}</b> produits du site ont une nouvelle photo (de face, plus propre).</p>
               <button style={btn('#7b3fbf')} disabled={busy || !toRephoto.length} onClick={updatePhotos}>
                 Remplacer les photos ({toRephoto.length})
+              </button>
+            </div>
+          )}
+          {(maj || majPlan.some((e) => e.move)) && (
+            <div style={box}>
+              <h3 style={{ marginTop: 0 }}>5. Mettre à jour les prix et le stock</h3>
+              <p style={{ marginTop: 0 }}>
+                {maj?.source && <>Source : {maj.source}<br /></>}
+                <b>{majPlan.filter((e) => e.price != null).length}</b> nouveaux prix ·
+                {' '}<b>{majPlan.filter((e) => e.stock != null).length}</b> stocks à corriger ·
+                {' '}<b>{majPlan.filter((e) => e.move).length}</b> stocks à déplacer vers le dépôt n° {MAIN_WH}
+              </p>
+              <button style={btn('#b7791f')} disabled={busy || !majPlan.length} onClick={applyMaj}>
+                Mettre à jour ({majPlan.length})
               </button>
             </div>
           )}
