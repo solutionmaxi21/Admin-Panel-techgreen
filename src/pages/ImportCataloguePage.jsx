@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { productApi, warehouseApi, inventoryApi } from '../services/apiService';
+import { productApi, warehouseApi } from '../services/apiService';
 
 // Import du catalogue MaxiStore (dossier préparé : catalogue.json + images/<sku>.webp).
 // Utilise la session déjà ouverte dans l'app : aucun mot de passe demandé.
@@ -214,29 +214,17 @@ export default function ImportCataloguePage() {
           catch (err) { throw new Error(`prix : ${err.message}`); }
           done.push(fmt(e.price));
         }
-        // 2) stock : par les lignes d'inventaire (un produit peut avoir une ligne en n° 3 ET en n° 4)
-        if (e.stock != null || e.move) {
-          let rows;
-          try { const r = await withRetry('inventaire', () => inventoryApi.getAll({ product_id: id })); rows = Array.isArray(r) ? r : (r?.data || r?.stocks || []); }
-          catch (err) { throw new Error(`lecture inventaire : ${err.message}`); }
-          rows = rows.filter((r) => Number(r.product_id ?? id) === Number(id));
-          const main = rows.find((r) => Number(r.warehouse_id) === MAIN_WH);
-          const others = rows.filter((r) => Number(r.warehouse_id) !== MAIN_WH && Number(r.quantity) > 0);
-          const target = e.stock != null ? e.stock : others.reduce((a, r) => a + Number(r.quantity), 0) + Number(main?.quantity || 0);
-          try {
-            if (main) {
-              if (target > 0 && Number(main.quantity) !== target) await withRetry('stock', () => inventoryApi.adjustStock(main.id, { adjustment: target, type: 'set', reason: 'Mise à jour stock G-Com 19/12/2026' }));
-              for (const r of others) await withRetry('stock', () => inventoryApi.adjustStock(r.id, { adjustment: Number(r.quantity), type: 'remove', reason: `Transfert vers dépôt n° ${MAIN_WH}` }));
-            } else if (others.length === 1) {
-              // une seule ligne ailleurs : on la passe au dépôt n° 3 avec la bonne quantité
-              await withRetry('stock', () => productApi.update(id, { warehouseId: MAIN_WH, stock: target }));
-            } else if (others.length > 1) {
-              throw new Error('plusieurs lignes de stock hors dépôt n° 3 : à corriger à la main');
-            } else {
-              await withRetry('stock', () => productApi.update(id, { warehouseId: MAIN_WH, stock: target }));
-            }
-          } catch (err) { throw new Error(`stock : ${err.message}`); }
+        // 2) stock : quantité toujours explicite (G-Com, ou stock actuel lu dans la liste admin pour un simple déplacement).
+        //    PUT { warehouseId: 3, stock } met à jour la ligne de stock du produit et la passe au dépôt n° 3.
+        let target = null;
+        if (e.stock != null) target = e.stock;
+        else if (e.move) target = (e.p.warehouse_stock || e.p.warehouseStock || []).reduce((n, w) => n + Number(w.quantity || 0), 0);
+        if (target != null) {
+          if (!(target > 0)) throw new Error('quantité inconnue : stock non touché');
+          try { await withRetry('stock', () => productApi.update(id, { warehouseId: MAIN_WH, stock: target })); }
+          catch (err) { throw new Error(`stock : ${err.message}`); }
           done.push(`stock ${target} (dépôt n° ${MAIN_WH})`);
+          e.stock = target;
         }
         await sleep(400);
         const back = await withRetry('vérif', () => readBack(id));
