@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { productApi, warehouseApi } from '../services/apiService';
+import { productApi, warehouseApi, inventoryApi } from '../services/apiService';
 
 // Import du catalogue MaxiStore (dossier préparé : catalogue.json + images/<sku>.webp).
 // Utilise la session déjà ouverte dans l'app : aucun mot de passe demandé.
@@ -206,22 +206,48 @@ export default function ImportCataloguePage() {
       const e = majPlan[n];
       const id = e.p.id ?? e.p.product_id;
       setProgress(`Mise à jour ${n + 1} / ${majPlan.length} : ${e.name}`);
-      const body = {};
-      if (e.price != null) { body.currentPrice = e.price; body.price = e.price; }
-      if (e.stock != null) body.stock = e.stock;
-      if (e.stock != null || e.move) body.warehouseId = MAIN_WH;
+      const done = [];
       try {
-        await withRetry('produit', () => productApi.update(id, body));
-        await sleep(500);
+        // 1) prix seul (indépendant du stock)
+        if (e.price != null) {
+          try { await withRetry('prix', () => productApi.update(id, { currentPrice: e.price, price: e.price })); }
+          catch (err) { throw new Error(`prix : ${err.message}`); }
+          done.push(fmt(e.price));
+        }
+        // 2) stock : par les lignes d'inventaire (un produit peut avoir une ligne en n° 3 ET en n° 4)
+        if (e.stock != null || e.move) {
+          let rows;
+          try { const r = await withRetry('inventaire', () => inventoryApi.getAll({ product_id: id })); rows = Array.isArray(r) ? r : (r?.data || r?.stocks || []); }
+          catch (err) { throw new Error(`lecture inventaire : ${err.message}`); }
+          rows = rows.filter((r) => Number(r.product_id ?? id) === Number(id));
+          const main = rows.find((r) => Number(r.warehouse_id) === MAIN_WH);
+          const others = rows.filter((r) => Number(r.warehouse_id) !== MAIN_WH && Number(r.quantity) > 0);
+          const target = e.stock != null ? e.stock : others.reduce((a, r) => a + Number(r.quantity), 0) + Number(main?.quantity || 0);
+          try {
+            if (main) {
+              if (target > 0 && Number(main.quantity) !== target) await withRetry('stock', () => inventoryApi.adjustStock(main.id, { adjustment: target, type: 'set', reason: 'Mise à jour stock G-Com 19/12/2026' }));
+              for (const r of others) await withRetry('stock', () => inventoryApi.adjustStock(r.id, { adjustment: Number(r.quantity), type: 'remove', reason: `Transfert vers dépôt n° ${MAIN_WH}` }));
+            } else if (others.length === 1) {
+              // une seule ligne ailleurs : on la passe au dépôt n° 3 avec la bonne quantité
+              await withRetry('stock', () => productApi.update(id, { warehouseId: MAIN_WH, stock: target }));
+            } else if (others.length > 1) {
+              throw new Error('plusieurs lignes de stock hors dépôt n° 3 : à corriger à la main');
+            } else {
+              await withRetry('stock', () => productApi.update(id, { warehouseId: MAIN_WH, stock: target }));
+            }
+          } catch (err) { throw new Error(`stock : ${err.message}`); }
+          done.push(`stock ${target} (dépôt n° ${MAIN_WH})`);
+        }
+        await sleep(400);
         const back = await withRetry('vérif', () => readBack(id));
         const bad = [];
         if (e.price != null && back.price !== e.price) bad.push(`prix lu ${back.price}`);
         if (e.stock != null && back.stock !== e.stock) bad.push(`stock lu ${back.stock}`);
         if (bad.length) throw new Error(`enregistré mais ${bad.join(', ')}`);
         ok++;
-        addLog(`✔ ${e.name}${e.price != null ? ` — ${fmt(e.price)}` : ''}${e.stock != null ? ` — stock ${e.stock}` : ''}${e.move ? ` — dépôt n° ${MAIN_WH}` : ''}`);
+        addLog(`✔ ${e.name} — ${done.join(' — ')}`);
       } catch (err) {
-        ko++; addLog(`✖ ${e.name} — ${err.message}`);
+        ko++; addLog(`✖ ${e.name}${done.length ? ` (fait : ${done.join(', ')})` : ''} — ${err.message}`);
       }
       await sleep(PAUSE_BETWEEN);
     }
